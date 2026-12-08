@@ -339,7 +339,31 @@ export type DeploymentVersion = {
   revision: string;
 };
 
+export type RecordedApplicationAnswer = {
+  question: string;
+  answer: string;
+  source: "extension" | "mcp";
+  recorded_at: string;
+};
+
+export type McpConnection = {
+  id: string;
+  name: string;
+  can_write: boolean;
+  created_at: string;
+  expires_at: string;
+};
+
 export const api = {
+  listMcpConnections: () => http<McpConnection[]>("/api/mcp-connections"),
+  createMcpConnection: (body: { name: string; can_write: boolean }) =>
+    http<McpConnection & { token: string }>("/api/mcp-connections", {
+      method: "POST",
+      body: JSON.stringify(body),
+      cache: "no-store",
+    }),
+  revokeMcpConnection: (id: string) =>
+    http<{ revoked: boolean }>(`/api/mcp-connections/${encodeURIComponent(id)}`, { method: "DELETE" }),
   listJobs: (params: import('./types').FeedQuery = {}) => {
     const qs = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) if (value !== undefined) qs.set(key, String(value));
@@ -422,6 +446,8 @@ export const api = {
     return http<Application[]>(`/api/applications${q ? `?${q}` : ""}`);
   },
   getApplication: (id: number) => http<Application>(`/api/applications/${id}`),
+  getRecordedApplicationAnswers: (id: number) =>
+    http<RecordedApplicationAnswer[]>(`/api/applications/${id}/recorded-answers`),
   patchApplication: (
     id: number,
     body: Partial<

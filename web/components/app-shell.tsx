@@ -21,6 +21,7 @@ import {
   PenLine,
   Search,
   Puzzle,
+  Plug,
   Route,
   Settings,
   Sun,
@@ -87,6 +88,7 @@ const navSections: NavSection[] = [
       { href: "/master-data", label: "Master data", icon: Library },
       { href: "/application-profile", label: "Application profile", icon: ContactRound },
       { href: "/extension/connect", label: "Extension", icon: Puzzle },
+      { href: "/mcp", label: "MCP connections", icon: Plug },
     ],
   },
 ];
@@ -109,6 +111,7 @@ const PAGE_TITLES: { match: (p: string) => boolean; title: string }[] = [
   { match: (p) => p.startsWith("/master-data"), title: "Master data" },
   { match: (p) => p.startsWith("/application-profile"), title: "Application profile" },
   { match: (p) => p.startsWith("/extension"), title: "Browser extension" },
+  { match: (p) => p === "/mcp", title: "MCP connections" },
   { match: (p) => p.startsWith("/stats"), title: "Stats" },
 ];
 

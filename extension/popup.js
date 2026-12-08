@@ -11,6 +11,7 @@ let previewUrl = null;
 let pollTimer = null;
 let pairingTimer = null;
 let fillTimer = null;
+let pendingAnswers = null;
 
 function status(message) {
   $("status").textContent = message || "";
@@ -71,11 +72,13 @@ function renderPage() {
   $("context-warning").textContent = missing.length
     ? `This page does not expose the ${missing.join(", ")}. Resume generation needs those job details.` : "";
   $("fill-button").disabled = !page.job.company || !page.job.title;
+  $("save-answers").disabled = !page.job.company || !page.job.title;
   if (!contextReady()) generationState("Needs details", "Open a page that shows the job description and application form.", "error");
   else if (!generation) generationState("Not started", "Click Autofill application to tailor your resume.");
 }
 
 async function scanPage() {
+  clearAnswerReview();
   clearTimeout(pollTimer);
   clearTimeout(fillTimer);
   if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -299,6 +302,69 @@ $("open-application").onclick = () => {
 };
 $("edit-profile").onclick = () => chrome.tabs.create({ url: `${appUrl}/application-profile` });
 $("open-ollama-settings").onclick = () => chrome.tabs.create({ url: `${appUrl}/config` });
+
+function clearAnswerReview() {
+  pendingAnswers = null;
+  $("answer-options").replaceChildren();
+  $("answer-review").hidden = true;
+}
+
+$("save-answers").onclick = async () => {
+  clearAnswerReview();
+  try {
+    const current = await siteMessage({ type: "GET_WRITTEN_ANSWERS" });
+    if (current.job.url !== job().url) throw new Error("The application page changed. Scan it again first.");
+    if (!current.answers.length) throw new Error("No written answers were found on this page.");
+    status("");
+    pendingAnswers = { ...current, applicationId: generation?.applicationId || null };
+    for (const [index, { question, answer }] of current.answers.entries()) {
+      const label = document.createElement("label");
+      label.className = "answer-option";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = true;
+      checkbox.value = index;
+      const preview = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = question;
+      const value = document.createElement("span");
+      value.textContent = answer;
+      preview.append(title, value);
+      label.append(checkbox, preview);
+      $("answer-options").append(label);
+    }
+    $("answer-review").hidden = false;
+  } catch (error) { status(error.message); }
+};
+
+$("cancel-save-answers").onclick = clearAnswerReview;
+$("confirm-save-answers").onclick = async () => {
+  const reviewed = pendingAnswers;
+  if (!reviewed) return;
+  $("confirm-save-answers").disabled = true;
+  try {
+    const chosen = [...$("answer-options").querySelectorAll("input:checked")]
+      .map((input) => reviewed.answers[Number(input.value)]);
+    if (!chosen.length) throw new Error("Select at least one answer to save.");
+    const current = await siteMessage({ type: "GET_WRITTEN_ANSWERS" });
+    if (reviewed !== pendingAnswers || current.job.url !== reviewed.job.url ||
+        chosen.some((item) => !current.answers.some((answer) =>
+          answer.question === item.question && answer.answer === item.answer))) {
+      clearAnswerReview();
+      throw new Error("The application or its answers changed. Review them again before saving.");
+    }
+    const { url, company, title, location } = reviewed.job;
+    const { data } = await request("/api/extension/data/track", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, company, title, location, application_id: reviewed.applicationId, answers: chosen }),
+    });
+    clearAnswerReview();
+    status("");
+    $("fill-result").textContent = `Saved ${chosen.length} written answer${chosen.length === 1 ? "" : "s"} to application #${data.id}.`;
+  } catch (error) { status(error.message); }
+  finally { $("confirm-save-answers").disabled = false; }
+};
+
 $("mark-applied").onclick = async () => {
   try {
     const { data } = await request("/api/extension/data/track", {

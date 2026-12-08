@@ -9,6 +9,7 @@ from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
+from starlette.routing import Route
 
 from .applications import router as applications_router
 from .auth import require_user, resolve_user, router as auth_router
@@ -22,6 +23,7 @@ from .batch_runs import router as batch_runs_router
 from .single_job import router as single_job_router
 from .config_api import router as config_router
 from .master_data import router as master_data_router
+from .mcp_api import MCP_PATH, McpEndpoint, connections as mcp_connections_router, resolve_mcp_access
 from .tweak import router as tweak_router
 from .stats import router as stats_router
 from .ranked import router as ranked_router
@@ -114,10 +116,10 @@ def create_app() -> FastAPI:
         version=os.environ.get("APPLINATION_VERSION", "0.1.1"),
     )
 
-    origins = os.environ.get(
+    origins = [origin.strip() for origin in os.environ.get(
         "ALLOWED_ORIGINS",
         "http://localhost:3000,http://127.0.0.1:3000",
-    ).split(",")
+    ).split(",") if origin.strip()]
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins,
@@ -147,6 +149,17 @@ def create_app() -> FastAPI:
         path = request.url.path
         if request.method == "OPTIONS" or _is_public(path):
             return await call_next(request)
+
+        if path.rstrip("/") == MCP_PATH:
+            access = await asyncio.to_thread(resolve_mcp_access, request.headers.get("authorization", ""))
+            if access is None:
+                return JSONResponse({"detail": "MCP connection is invalid or expired"}, status_code=401,
+                                    headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"})
+            request.state.mcp_access = access
+            request.state.user_id = access.user.id
+            response = await call_next(request)
+            response.headers["Cache-Control"] = "no-store"
+            return response
 
         if path.startswith("/api/extension/data/"):
             user = resolve_extension_user(request)
@@ -252,10 +265,14 @@ def create_app() -> FastAPI:
         reminders_router,
         pricing_router,
         local_ollama_site_router,
+        mcp_connections_router,
     )
     for r in protected:
         app.include_router(r, dependencies=[Depends(require_user)])
 
+    endpoint = McpEndpoint(origins)
+    for path in (MCP_PATH, f"{MCP_PATH}/"):
+        app.router.routes.append(Route(path, endpoint, methods=["GET", "POST", "DELETE"]))
     return app
 
 

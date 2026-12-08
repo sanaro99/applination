@@ -95,6 +95,8 @@ The Chrome extension can fill contact details, reuse saved answers, draft respon
 
 Install and connect it from **Extension** in the app. See the [extension guide](extension/README.md) for the steps and supported behavior.
 
+Connect an AI assistant to the tracker from **Setup → MCP connections**. The [MCP setup guide](docs/application-mcp.md) covers access, application status, and saving form answers.
+
 ## Start with your own profile
 
 1. [Create an account](https://applination.sanchitarora.me/signup).

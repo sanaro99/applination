@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlmodel import select
 
+from .application_activity import AnswerOut, application_answers
 from .auth import require_user
 from .db import Application, ApplicationStatus, User, session
 from .deps import load_config
@@ -155,6 +156,11 @@ def get_app(app_id: int, user: User = Depends(require_user)) -> AppOut:
     with session() as s:
         a = get_owned(s, Application, app_id, user, detail="application not found")
         return _to_out(a)
+
+
+@router.get("/{app_id}/recorded-answers", response_model=list[AnswerOut])
+def get_recorded_answers(app_id: int, user: User = Depends(require_user)) -> list[AnswerOut]:
+    return application_answers(app_id, user)
 
 
 @router.get("/{app_id}/download")

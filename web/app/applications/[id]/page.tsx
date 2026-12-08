@@ -51,6 +51,11 @@ export default function ApplicationDetailPage({
     queryKey: ["application", appId],
     queryFn: () => api.getApplication(appId),
   });
+  const recorded = useQuery({
+    queryKey: ["recorded-answers", appId],
+    queryFn: () => api.getRecordedApplicationAnswers(appId),
+    enabled: Boolean(app),
+  });
 
   // Shares the cache key with TweakPanel; a tweak invalidates it there, which
   // refetches here so the preview swaps to the freshly generated version.
@@ -258,12 +263,33 @@ export default function ApplicationDetailPage({
                 <TabsTrigger value="job">Job JSON</TabsTrigger>
                 <TabsTrigger value="resume">Resume JSON</TabsTrigger>
               </TabsList>
-              <TabsContent value="answers" className="mt-3">
-                <FileViewer
-                  url={fileUrl(app.folder_rel, "answers.md")}
-                  empty="No additional-question answers for this application."
-                  prose
-                />
+              <TabsContent value="answers" className="mt-3 space-y-4">
+                {recorded.isLoading && <Skeleton className="h-16 w-full" />}
+                {recorded.isError && <p role="alert" className="text-sm text-destructive">Couldn’t load recorded answers.</p>}
+                {Boolean(recorded.data?.length) && (
+                  <section className="space-y-3" aria-label="Recorded answers">
+                    <h3 className="text-sm font-semibold">Recorded answers</h3>
+                    {recorded.data?.map(({ question, answer, source, recorded_at }) => (
+                      <article key={question} className="space-y-2 rounded-md border p-3">
+                        <h4 className="break-words text-sm font-medium">{question}</h4>
+                        <p className="whitespace-pre-wrap break-words text-sm">{answer}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {source === "extension" ? "Chrome extension" : "MCP"} ·{" "}
+                          {new Date(recorded_at).toLocaleString()}
+                        </p>
+                      </article>
+                    ))}
+                  </section>
+                )}
+                {app.answers_file && (
+                  <section className="space-y-2" aria-label="Generated drafts">
+                    <h3 className="text-sm font-semibold">Generated drafts</h3>
+                    <FileViewer url={fileUrl(app.folder_rel, "answers.md")} empty="No generated drafts are available." prose />
+                  </section>
+                )}
+                {recorded.isSuccess && !app.answers_file && !recorded.data.length && (
+                  <p className="text-sm text-muted-foreground">No answers have been recorded for this application.</p>
+                )}
               </TabsContent>
               <TabsContent value="job" className="mt-3">
                 <FileViewer

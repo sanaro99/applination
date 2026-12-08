@@ -12,7 +12,7 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 
-from sqlalchemy import DateTime, Enum as SAEnum, Text
+from sqlalchemy import DateTime, Enum as SAEnum, Index, Text
 from sqlmodel import Field, SQLModel, create_engine, Session
 
 from .time_utils import utc_now
@@ -179,8 +179,11 @@ class BatchJob(SQLModel, table=True):
 
 
 class Application(SQLModel, table=True):
+    __table_args__ = (Index("uq_application_tracking_key", "user_id", "tracked_url_key", unique=True),)
+
     id: int | None = Field(default=None, primary_key=True)
     batch_item_key: str | None = Field(default=None, index=True, unique=True)
+    tracked_url_key: str | None = None
     # Denormalized rather than reached through run_id: a direct predicate is
     # much harder to get wrong than a join, and run_id is nullable anyway
     # (single-job generations have no run).
@@ -211,6 +214,30 @@ class Application(SQLModel, table=True):
     interview_at: datetime | None = None  # set by inbox sync when an invite is parsed
     last_email_at: datetime | None = None  # most recent recruiter email seen by inbox sync
     created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ApplicationAnswer(SQLModel, table=True):
+    """An answer entered for a specific application, separate from reusable drafts."""
+
+    application_id: int = Field(primary_key=True, foreign_key="application.id", ondelete="CASCADE")
+    question_key: str = Field(primary_key=True)
+    user_id: int = Field(foreign_key="appuser.id", index=True)
+    question: str
+    answer: str = Field(sa_type=Text)
+    source: str
+    recorded_at: datetime = Field(default_factory=utc_now)
+
+
+class McpConnection(SQLModel, table=True):
+    """An individually revocable bearer token for the application tracker."""
+
+    id: str = Field(primary_key=True)
+    token_hash: str = Field(unique=True, index=True)
+    user_id: int = Field(foreign_key="appuser.id", index=True)
+    name: str
+    can_write: bool = False
+    created_at: datetime = Field(default_factory=utc_now)
+    expires_at: datetime
 
 
 class RankedJob(SQLModel, table=True):
@@ -361,6 +388,8 @@ TENANT_MODELS: tuple[type[SQLModel], ...] = (
     BatchJob,
     Run,
     Application,
+    ApplicationAnswer,
+    McpConnection,
     RankedJob,
     Setting,
     ChatSession,

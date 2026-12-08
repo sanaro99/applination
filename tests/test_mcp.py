@@ -9,6 +9,10 @@ from server.time_utils import utc_now
 from .test_authz import app_env, users  # noqa: F401
 
 
+_MODERN = "2026-07-28"
+_LEGACY = "2025-11-25"
+
+
 def _connection(account, *, can_write=False):
     response = account["client"].post("/api/mcp-connections", json={"name": "Test client", "can_write": can_write})
     assert response.status_code == 201, response.text
@@ -16,19 +20,33 @@ def _connection(account, *, can_write=False):
     return response.json()
 
 
-def _rpc(client, token=None, *, method="tools/list", origin=None, path="/api/mcp", params=None):
+def _rpc(client, token=None, *, method="tools/list", origin=None, path="/api/mcp", params=None,
+         revision=_MODERN, tool_header=None):
     headers = {"Accept": "application/json, text/event-stream"}
+    params = dict(params or {})
+    if revision == _MODERN:
+        headers.update({"MCP-Protocol-Version": revision, "Mcp-Method": method})
+        params["_meta"] = {
+            "io.modelcontextprotocol/protocolVersion": revision,
+            "io.modelcontextprotocol/clientInfo": {"name": "test-client", "version": "1"},
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+        if method == "tools/call":
+            headers["Mcp-Name"] = tool_header or params["name"]
+    elif method != "initialize":
+        headers["MCP-Protocol-Version"] = revision
     if token is not None:
         headers["Authorization"] = f"Bearer {token}"
     if origin is not None:
         headers["Origin"] = origin
     return client.post(path, headers=headers, json={
-        "jsonrpc": "2.0", "id": 1, "method": method, "params": params or {},
+        "jsonrpc": "2.0", "id": 1, "method": method, "params": params,
     })
 
 
-def _call(client, token, name, *, error=None, **arguments):
-    response = _rpc(client, token, method="tools/call", params={"name": name, "arguments": arguments})
+def _call(client, token, name, *, error=None, revision=_MODERN, **arguments):
+    response = _rpc(client, token, method="tools/call", revision=revision,
+                    params={"name": name, "arguments": arguments})
     assert response.status_code == 200, response.text
     result = response.json()["result"]
     if error:
@@ -59,12 +77,15 @@ def test_mcp_authentication_scope_and_revocation(users, app_env):
         assert _rpc(client, path="/api/mcp/").status_code == 401
         assert _rpc(client, token, origin="https://untrusted.example").status_code == 403
         assert client.get("/api/applications", headers={"Authorization": f"Bearer {token}"}).status_code == 401
-        init = _rpc(client, token, method="initialize", params={
-            "protocolVersion": "2025-11-25", "capabilities": {},
+        init = _rpc(client, token, method="initialize", revision=_LEGACY, params={
+            "protocolVersion": _LEGACY, "capabilities": {},
             "clientInfo": {"name": "test-client", "version": "1"},
         })
         assert init.status_code == 200, init.text
+        assert init.json()["result"]["protocolVersion"] == _LEGACY
         assert init.json()["result"]["serverInfo"]["name"] == "Applination"
+        legacy = _call(client, token, "list_applications", revision=_LEGACY)
+        assert [item["id"] for item in legacy["applications"]] == [a["data"]["app_id"]]
         tools = _rpc(client, token, path="/api/mcp/").json()["result"]["tools"]
         assert {tool["name"] for tool in tools if tool["annotations"]["readOnlyHint"]} == {
             "list_applications", "get_application",
@@ -83,6 +104,29 @@ def test_mcp_authentication_scope_and_revocation(users, app_env):
         active = _connection(a)
         assert a["client"].delete(f"/api/mcp-connections/{active['id']}").status_code == 200
         assert _rpc(client, active["token"]).status_code == 401
+
+
+def test_modern_discovery_tool_catalog_and_header_validation(users, app_env):
+    token = _connection(users["a"], can_write=True)["token"]
+    with TestClient(app_env, base_url="http://localhost") as client:
+        discovery = _rpc(client, token, method="server/discover")
+        assert discovery.status_code == 200, discovery.text
+        discovered = discovery.json()["result"]
+        assert _MODERN in discovered["supportedVersions"]
+        assert discovered["_meta"]["io.modelcontextprotocol/serverInfo"]["name"] == "Applination"
+        assert "mcp-session-id" not in discovery.headers
+
+        listing = _rpc(client, token)
+        assert listing.status_code == 200, listing.text
+        assert listing.json()["result"]["ttlMs"] == 60_000
+        assert listing.json()["result"]["cacheScope"] == "private"
+
+        mismatch = _rpc(client, token, method="tools/call", tool_header="list_applications",
+                        params={"name": "record_application", "arguments": {"application": _job()}})
+        assert mismatch.status_code == 400, mismatch.text
+        assert mismatch.json()["error"]["code"] == -32020
+        remaining = _call(client, token, "list_applications")
+        assert len(remaining["applications"]) == 1
 
 
 def test_record_confirm_update_and_read_application_answers(users, app_env):

@@ -50,3 +50,14 @@ footer .subdued { color: #9491a0; }
 #status { margin: 0 0 12px; padding: 10px; border: 1px solid #e8d6d1; border-radius: 9px; color: #934d42; background: #fff5f2; line-height: 1.4; }
 label { display: block; margin-top: 16px; color: #504d60; font-size: 11px; font-weight: 700; }
 input { width: 100%; margin-top: 5px; padding: 9px 10px; border: 1px solid #dcd9e5; border-radius: 8px; outline-color: #7564df; }
+.answer-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0;
+}
+.answer-option input { width: auto; margin-top: 3px; }
+.answer-option span { min-width: 0; }
+.answer-option strong, .answer-option span span { display: block; }
+.answer-option span span { white-space: pre-wrap; overflow-wrap: anywhere; }
+#answer-options { max-height: 240px; overflow: auto; }

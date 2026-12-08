@@ -270,6 +270,22 @@ function pageSnapshot() {
     questions: fields.filter((field) => field.kind === "question" && !field.filled) };
 }
 
+function writtenAnswers() {
+  const sensitive = /\b(password|passcode|passport|citizenship|nationality|immigration|ethnicity|gender|sexual orientation|veteran|race|disability|medical|social security|date of birth|tax id|privacy|consent|signature|export control)\b/i;
+  const answers = [];
+  for (const field of controls()) {
+    if (!["question", "cover_text"].includes(classify(field)) || field.readOnly) continue;
+    if (!(field.tagName === "TEXTAREA" || field.type === "text" || field.isContentEditable)) continue;
+    const question = labelOf(field);
+    const answer = String(field.isContentEditable ? field.innerText : field.value ?? "").trim();
+    if (question.length < 2 || question.length > 2000 || !answer || answer.length > 10000) continue;
+    if (sensitive.test(question)) continue;
+    answers.push({ question, answer });
+    if (answers.length === 50) break;
+  }
+  return answers;
+}
+
 function findField(id) {
   return controls().find((el) => idFor(el) === String(id));
 }
@@ -710,6 +726,11 @@ function commitUpload() {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   try {
     if (message.type === "GET_PAGE") sendResponse({ ok: true, ...pageSnapshot() });
+    else if (message.type === "GET_WRITTEN_ANSWERS") {
+      const page = pageSnapshot();
+      if (!page.isApplication) throw new Error("Open an application form first.");
+      sendResponse({ ok: true, job: page.job, answers: writtenAnswers() });
+    }
     else if (message.type === "AUTOFILL") sendResponse(startFill(message));
     else if (message.type === "GET_PROGRESS") sendResponse({ ok: true, started: Boolean(fillRun), ...(fillRun?.final || {
       running: Boolean(fillRun?.running), stage: fillRun?.stage || "", filled: fillRun?.added || 0,

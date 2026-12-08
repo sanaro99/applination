@@ -90,6 +90,18 @@ def test_content_script_fills_and_attaches_in_browser():
         assert page.locator("#dial").inner_text() == "United States (+1)"
         assert page.locator('input[name="sponsor"][value="No"]').is_checked()
         assert page.locator("#essay").input_value() == "My relevant work fits this role."
+        page.locator("#essay").fill("My edited answer.\nSecond paragraph.")
+        captured = page.evaluate("""() => {
+          const sensitive = document.createElement('textarea');
+          sensitive.setAttribute('aria-label', 'Please write your passport number');
+          sensitive.value = 'fixture-passport';
+          document.querySelector('form').appendChild(sensitive);
+          let response;
+          window.extensionHandler({type: 'GET_WRITTEN_ANSWERS'}, {}, (value) => { response = value; });
+          return response;
+        }""")
+        assert captured["ok"]
+        assert captured["answers"] == [{"question": "Why this role?", "answer": "My edited answer.\nSecond paragraph."}]
         assert page.evaluate("document.querySelector('#applination-progress-host').shadowRoot.querySelector('#title').textContent") == "Autofill complete"
         assert "Salary expectation" in page.evaluate("document.querySelector('#applination-progress-host').shadowRoot.querySelector('#list').textContent")
 

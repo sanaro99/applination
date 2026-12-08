@@ -85,13 +85,19 @@ def test_pairing_and_scoped_access(tmp_path, monkeypatch):
         assert still_partial.status_code == 502
 
         payload = {"url": "https://boards.example/jobs/123?posting=abc#apply", "company": "Acme", "title": "Engineer"}
-        first = anonymous.post("/api/extension/data/track", headers=headers, json=payload).json()
+        written = {"question": "Why this role?", "answer": "I enjoy making production systems easier to operate."}
+        first = anonymous.post("/api/extension/data/track", headers=headers,
+                               json={**payload, "answers": [written]}).json()
         assert first["status"] == "generated"
         second = anonymous.post("/api/extension/data/track", headers=headers,
                                 json={**payload, "submitted": True}).json()
         assert second == {"id": first["id"], "status": "applied"}
         assert owner.get("/api/applications").json()[0]["status"] == "applied"
         assert other.get("/api/applications").json() == []
+        captured = owner.get(f"/api/applications/{first['id']}/recorded-answers").json()
+        assert len(captured) == 1
+        assert {key: captured[0][key] for key in written} == written
+        assert captured[0]["source"] == "extension"
 
         uploaded = anonymous.post("/api/extension/data/documents?kind=resume", headers=headers,
                                   files={"file": ("resume.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")})

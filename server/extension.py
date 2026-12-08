@@ -7,7 +7,7 @@ import re
 import secrets
 import uuid
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,12 +20,13 @@ from sqlmodel import select
 
 from src.master_resume import load_master
 
+from .application_activity import TrackBody, record_application
 from .auth import require_user
 from .db import (
-    Application, ApplicationStatus, ExtensionDocument, ExtensionGrant,
+    Application, ExtensionDocument, ExtensionGrant,
     ExtensionPairing, Run, RunStatus, SavedAnswer, Setting, User, session,
 )
-from .deps import load_config, output_root, paths_for
+from .deps import load_config, paths_for
 from .limits import LOGIN_LIMIT, LLM_LIMIT, limiter
 from .scoping import get_owned, owned
 from .user_paths import resolve_within
@@ -493,39 +494,7 @@ def generated_resume(run_id: int, user: User = Depends(require_extension_user)) 
         }
 
 
-class TrackBody(BaseModel):
-    url: str = Field(max_length=3000)
-    company: str = Field(min_length=1, max_length=200)
-    title: str = Field(min_length=1, max_length=200)
-    location: str = Field(default="", max_length=200)
-    description: str = Field(default="", max_length=15000)
-    submitted: bool = False
-    application_id: int | None = None
-
-
 @data_router.post("/track")
 def track(body: TrackBody, user: User = Depends(require_extension_user)) -> dict:
-    url = _normal_url(body.url)
-    with session() as s:
-        app = get_owned(s, Application, body.application_id, user, detail="application not found") if body.application_id else None
-        if app is not None and _normal_url(app.url) != url:
-            raise HTTPException(400, "application URL does not match")
-        if app is None:
-            app = s.exec(owned(select(Application), Application, user).where(
-                Application.url == url
-            ).order_by(Application.created_at.desc())).first()
-        if app is None:
-            folder = output_root(user) / date.today().isoformat() / f"extension_{uuid.uuid4().hex[:12]}"
-            folder.mkdir(parents=True, exist_ok=True)
-            app = Application(user_id=user.id, company=body.company.strip(), title=body.title.strip(),
-                              location=body.location.strip(), description=body.description.strip(),
-                              url=url, source="extension", folder_path=str(folder),
-                              folder_rel=f"{date.today().isoformat()}/{folder.name}")
-            s.add(app)
-        if body.submitted and app.status == ApplicationStatus.generated:
-            app.status = ApplicationStatus.applied
-            if app.applied_at is None:
-                app.applied_at = datetime.utcnow()
-        s.commit()
-        s.refresh(app)
-        return {"id": app.id, "status": app.status.value}
+    app = record_application(body, user, "extension")
+    return {"id": app.id, "status": app.status.value}

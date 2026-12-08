@@ -59,6 +59,15 @@
         <p class="muted">Generate a tailored resume, then add your profile, saved answers, and documents to this form. Review everything before submitting.</p>
         <button id="fill-button" class="primary">Autofill application <span aria-hidden="true">→</span></button>
         <p id="fill-result" class="muted" role="status"></p>
+        <button id="save-answers" class="text-button">Review and save written answers</button>
+        <section id="answer-review" hidden>
+          <p class="muted">Select the answers to save to this application in Applination.</p>
+          <div id="answer-options"></div>
+          <div class="actions">
+            <button id="confirm-save-answers" class="secondary">Save selected answers</button>
+            <button id="cancel-save-answers" class="text-button">Cancel</button>
+          </div>
+        </section>
         <button id="mark-applied" class="text-button" hidden>I submitted this application</button>
       </section>
       <footer><button id="edit-profile" class="text-button">Edit profile on Applination ↗</button><button id="disconnect" class="text-button subdued">Disconnect</button></footer>

@@ -16,6 +16,8 @@ For development, load the repository's `extension/` folder instead of a ZIP and 
 
 Edit contact details and your master resume on the Applination website. The **Application profile** page holds recurring form details and saved answers. The extension popup does not edit profile data.
 
+To keep the written answers from a form you filled yourself or with autofill, open **Review and save written answers** before submitting. Review the preview and save the answers you want to keep. They appear under **Applications → Answers** for that job.
+
 The extension can read HTTP/HTTPS pages to find forms. Its revocable credential stays in Chrome's trusted extension storage; the content script does not receive the credential or AI provider keys. Connections expire after 90 days and can be revoked on the website.
 
 The page shows a small progress panel while autofill checks fields one at a time. It reads labels and available choices from the form, then uses matching native selects, radio buttons, checkboxes, and accessible dropdowns. Ashby application forms also support their Yes/No buttons and education date fields. Optional essay fields are drafted too; incomplete or shortened drafts are left for review. You can stop or rerun autofill from the panel. Text fields and file inputs are also supported. Some application sites use custom widgets, inaccessible frames, or upload controls that require site-specific handling. Always review the site's form and confirm the uploaded file before submitting. Submission tracking observes recognized confirmation pages after autofill, and the popup also offers a manual **I submitted this application** action.
